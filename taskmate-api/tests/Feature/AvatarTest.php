@@ -36,12 +36,6 @@ it('uploads a valid avatar to Cloudinary', function () {
         ->with(Mockery::type('string'), [
             'folder' => 'taskmate/avatars',
             'resource_type' => 'image',
-            'transformation' => [
-                'width' => 400,
-                'height' => 400,
-                'crop' => 'thumb',
-                'gravity' => 'face',
-            ],
         ])
         ->andReturn(new ApiResponse([
             'public_id' => 'taskmate/avatars/avatar-1',

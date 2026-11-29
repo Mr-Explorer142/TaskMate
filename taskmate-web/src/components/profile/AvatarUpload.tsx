@@ -23,6 +23,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { AvatarCropDialog } from "@/components/profile/AvatarCropDialog"
 import { getInitials } from "@/lib/utils"
 import { useAuthStore } from "@/stores/useAuthStore"
 import type { User } from "@/types"
@@ -30,32 +31,37 @@ import type { User } from "@/types"
 const MAX_BYTES = 2 * 1024 * 1024
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 
+interface SelectedImage {
+  url: string
+  mimeType: string
+}
+
 export function AvatarUpload({ user }: { user: User }) {
   const setUser = useAuthStore((state) => state.setUser)
   const inputRef = useRef<HTMLInputElement>(null)
-  const [preview, setPreview] = useState<string | null>(null)
+  const [selectedImage, setSelectedImage] = useState<SelectedImage | null>(null)
+  const [cropOpen, setCropOpen] = useState(false)
   const [progress, setProgress] = useState<number | null>(null)
   const [dragging, setDragging] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const uploading = progress !== null
-  const imageSrc = preview ?? user.avatar_url
 
   useEffect(() => {
     return () => {
-      if (preview?.startsWith("blob:")) {
-        URL.revokeObjectURL(preview)
+      if (selectedImage?.url.startsWith("blob:")) {
+        URL.revokeObjectURL(selectedImage.url)
       }
     }
-  }, [preview])
+  }, [selectedImage])
 
   function openFilePicker() {
     setError(null)
     inputRef.current?.click()
   }
 
-  async function handleFile(file: File) {
+  function handleFile(file: File) {
     if (!ALLOWED_TYPES.includes(file.type)) {
       setError("Choose a JPG, PNG, or WebP image.")
       return
@@ -66,20 +72,38 @@ export function AvatarUpload({ user }: { user: User }) {
       return
     }
 
-    const objectUrl = URL.createObjectURL(file)
-    setPreview(objectUrl)
+    setSelectedImage({ url: URL.createObjectURL(file), mimeType: file.type })
+    setError(null)
+    setCropOpen(true)
+  }
+
+  function handleCropCancel() {
+    setCropOpen(false)
+    setSelectedImage(null)
+    setError(null)
+
+    if (inputRef.current) {
+      inputRef.current.value = ""
+    }
+  }
+
+  async function handleCropConfirm(file: File) {
     setError(null)
     setProgress(0)
 
     try {
       const updated = await uploadAvatar(file, setProgress)
       setUser(updated)
+      setCropOpen(false)
+      setSelectedImage(null)
       toast.success(user.avatar_url ? "Avatar updated." : "Avatar uploaded.")
     } catch (uploadError) {
-      setPreview(null)
-      toast.error(getApiErrorMessage(uploadError))
+      const message = getApiErrorMessage(uploadError)
+      setError(message)
+      toast.error(message)
     } finally {
       setProgress(null)
+
       if (inputRef.current) {
         inputRef.current.value = ""
       }
@@ -92,7 +116,6 @@ export function AvatarUpload({ user }: { user: User }) {
     try {
       const updated = await deleteAvatar()
       setUser(updated)
-      setPreview(null)
       setConfirmOpen(false)
       toast.success("Avatar removed.")
     } catch (deleteError) {
@@ -107,8 +130,8 @@ export function AvatarUpload({ user }: { user: User }) {
       <CardHeader>
         <CardTitle>Profile picture</CardTitle>
         <CardDescription>
-          JPG, PNG, or WebP up to 2 MB. Your initials are shown until you add a
-          picture.
+          JPG, PNG, or WebP up to 2 MB. Choose the part of the picture to show
+          in the circle before uploading.
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -120,7 +143,7 @@ export function AvatarUpload({ user }: { user: User }) {
           onChange={(event) => {
             const file = event.target.files?.[0]
             if (file) {
-              void handleFile(file)
+              handleFile(file)
             }
           }}
         />
@@ -136,14 +159,16 @@ export function AvatarUpload({ user }: { user: User }) {
             setDragging(false)
             const file = event.dataTransfer.files[0]
             if (file && !uploading) {
-              void handleFile(file)
+              handleFile(file)
             }
           }}
           className="flex flex-col items-center gap-4 rounded-lg border border-dashed border-border bg-background p-6 sm:flex-row sm:justify-between"
         >
           <div className="flex min-w-0 items-center gap-4">
             <Avatar className="size-16 shrink-0">
-              {imageSrc ? <AvatarImage src={imageSrc} alt={user.name} /> : null}
+              {user.avatar_url ? (
+                <AvatarImage src={user.avatar_url} alt={user.name} />
+              ) : null}
               <AvatarFallback className="bg-secondary text-lg font-semibold text-secondary-foreground">
                 {getInitials(user.name)}
               </AvatarFallback>
@@ -203,6 +228,15 @@ export function AvatarUpload({ user }: { user: User }) {
         ) : null}
 
         {error ? <p className="mt-3 text-sm text-destructive">{error}</p> : null}
+
+        <AvatarCropDialog
+          key={selectedImage?.url ?? "none"}
+          open={cropOpen}
+          image={selectedImage?.url ?? null}
+          mimeType={selectedImage?.mimeType ?? null}
+          onCancel={handleCropCancel}
+          onConfirm={handleCropConfirm}
+        />
 
         <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
           <AlertDialogContent>

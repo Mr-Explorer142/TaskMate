@@ -12,7 +12,7 @@ class AvatarService
     public function __construct(private readonly Cloudinary $cloudinary) {}
 
     /**
-     * Upload an avatar to Cloudinary as a face-focused square thumbnail.
+     * Upload the client-cropped avatar to Cloudinary without further cropping.
      *
      * @return array{public_id: string, url: string}
      */
@@ -24,12 +24,6 @@ class AvatarService
                 [
                     'folder' => 'taskmate/avatars',
                     'resource_type' => 'image',
-                    'transformation' => [
-                        'width' => 400,
-                        'height' => 400,
-                        'crop' => 'thumb',
-                        'gravity' => 'face',
-                    ],
                 ]
             );
         } catch (Throwable) {
